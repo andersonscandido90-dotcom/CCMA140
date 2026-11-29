@@ -134,6 +134,9 @@ export interface DailyReport {
   restrictionReasons?: Record<string, string>;
   eductorStatuses?: Record<string, boolean>;
   isisOverrides?: Record<string, string>;
+  customIsisEntries?: IsisEntry[];
+  editedIsisEntries?: Record<string, IsisEntry>;
+  removedIsisChannels?: string[];
   corteSoldaList?: CorteSoldaEntry[];
   phoneDirectory?: ExtensionEntry[];
   theme?: string;

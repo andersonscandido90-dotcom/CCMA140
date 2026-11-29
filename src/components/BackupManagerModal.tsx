@@ -46,6 +46,9 @@ export default function BackupManagerModal({ currentDate, onSelectDate, onClose 
       reports: {},
       master_reasons: localStorage.getItem('master_equipment_reasons') || '{}',
       master_isis: localStorage.getItem('master_isis_overrides') || '{}',
+      custom_isis_entries: localStorage.getItem('custom_isis_entries') || '[]',
+      edited_isis_entries: localStorage.getItem('edited_isis_entries') || '{}',
+      removed_isis_channels: localStorage.getItem('removed_isis_channels') || '[]',
       service_notes: localStorage.getItem('service_notes') || '',
       custom_equipments: localStorage.getItem('custom_equipments') || '[]',
       removed_equipments: localStorage.getItem('removed_equipments') || '[]',
@@ -97,6 +100,9 @@ export default function BackupManagerModal({ currentDate, onSelectDate, onClose 
 
         if (json.master_reasons) localStorage.setItem('master_equipment_reasons', typeof json.master_reasons === 'string' ? json.master_reasons : JSON.stringify(json.master_reasons));
         if (json.master_isis) localStorage.setItem('master_isis_overrides', typeof json.master_isis === 'string' ? json.master_isis : JSON.stringify(json.master_isis));
+        if (json.custom_isis_entries) localStorage.setItem('custom_isis_entries', typeof json.custom_isis_entries === 'string' ? json.custom_isis_entries : JSON.stringify(json.custom_isis_entries));
+        if (json.edited_isis_entries) localStorage.setItem('edited_isis_entries', typeof json.edited_isis_entries === 'string' ? json.edited_isis_entries : JSON.stringify(json.edited_isis_entries));
+        if (json.removed_isis_channels) localStorage.setItem('removed_isis_channels', typeof json.removed_isis_channels === 'string' ? json.removed_isis_channels : JSON.stringify(json.removed_isis_channels));
         if (json.service_notes) localStorage.setItem('service_notes', json.service_notes);
         if (json.custom_equipments) localStorage.setItem('custom_equipments', typeof json.custom_equipments === 'string' ? json.custom_equipments : JSON.stringify(json.custom_equipments));
         if (json.removed_equipments) localStorage.setItem('removed_equipments', typeof json.removed_equipments === 'string' ? json.removed_equipments : JSON.stringify(json.removed_equipments));

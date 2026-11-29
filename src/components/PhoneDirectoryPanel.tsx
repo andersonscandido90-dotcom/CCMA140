@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { 
   Phone, 
   Search, 
@@ -55,6 +55,13 @@ export const PhoneDirectoryPanel: React.FC<PhoneDirectoryPanelProps> = ({
     return INITIAL_PHONE_DIRECTORY;
   });
 
+  // Sync with external prop updates (e.g. vault unlock, date switch, backup import)
+  useEffect(() => {
+    if (propEntries && propEntries.length > 0) {
+      setEntries(propEntries);
+    }
+  }, [propEntries]);
+
   // Filter states
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedDept, setSelectedDept] = useState<string>('TODOS');
@@ -69,6 +76,9 @@ export const PhoneDirectoryPanel: React.FC<PhoneDirectoryPanelProps> = ({
   const [showAddModal, setShowAddModal] = useState(false);
   const [showImportModal, setShowImportModal] = useState(false);
   const [editingEntry, setEditingEntry] = useState<ExtensionEntry | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<{ id: string; setor: string; ramal: string } | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [importError, setImportError] = useState<string | null>(null);
 
   // Form states for Add / Edit
   const [formData, setFormData] = useState<Partial<ExtensionEntry>>({
@@ -82,9 +92,16 @@ export const PhoneDirectoryPanel: React.FC<PhoneDirectoryPanelProps> = ({
   const [importText, setImportText] = useState('');
   const [importMode, setImportMode] = useState<'replace' | 'append'>('append');
   const [importPreview, setImportPreview] = useState<ExtensionEntry[]>([]);
+  const [confirmReplaceImport, setConfirmReplaceImport] = useState(false);
 
   // Feedback Toast state
   const [copiedRamal, setCopiedRamal] = useState<string | null>(null);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  const showToast = (msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => setToastMessage(null), 3000);
+  };
 
   // Save changes to localStorage & trigger callback if present
   const updateList = (newList: ExtensionEntry[]) => {
@@ -108,17 +125,23 @@ export const PhoneDirectoryPanel: React.FC<PhoneDirectoryPanelProps> = ({
     updateList(updated);
   };
 
-  // Delete entry
-  const handleDelete = (id: string, setor: string) => {
-    if (confirm(`Tem certeza que deseja excluir o ramal do setor "${setor}"?`)) {
-      const updated = entries.filter(e => e.id !== id);
-      updateList(updated);
-    }
+  // Delete entry (opens confirmation modal)
+  const handleDelete = (id: string, setor: string, ramal: string) => {
+    setDeleteTarget({ id, setor, ramal });
+  };
+
+  const confirmDelete = () => {
+    if (!deleteTarget) return;
+    const updated = entries.filter(e => e.id !== deleteTarget.id);
+    updateList(updated);
+    showToast(`Ramal ${deleteTarget.ramal} (${deleteTarget.setor}) excluído.`);
+    setDeleteTarget(null);
   };
 
   // Open add modal
   const handleOpenAdd = () => {
     setEditingEntry(null);
+    setFormError(null);
     setFormData({
       ramal: '',
       setor: '',
@@ -131,6 +154,7 @@ export const PhoneDirectoryPanel: React.FC<PhoneDirectoryPanelProps> = ({
   // Open edit modal
   const handleOpenEdit = (entry: ExtensionEntry) => {
     setEditingEntry(entry);
+    setFormError(null);
     setFormData({ ...entry });
     setShowAddModal(true);
   };
@@ -138,44 +162,46 @@ export const PhoneDirectoryPanel: React.FC<PhoneDirectoryPanelProps> = ({
   // Save Add / Edit form
   const handleSaveForm = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formData.ramal || !formData.setor) {
-      alert('Por favor, preencha pelo menos o Ramal e o Setor/Compartimento.');
+    const trimmedRamal = (formData.ramal || '').trim();
+    const trimmedSetor = (formData.setor || '').trim();
+
+    if (!trimmedRamal || !trimmedSetor) {
+      setFormError('Por favor, preencha pelo menos o Ramal e o Setor/Compartimento.');
       return;
     }
 
     if (editingEntry) {
       // Edit
-      const updated = entries.map(e => e.id === editingEntry.id ? { ...e, ...formData } as ExtensionEntry : e);
+      const updated = entries.map(item =>
+        item.id === editingEntry.id
+          ? ({ ...item, ...formData, ramal: trimmedRamal, setor: trimmedSetor } as ExtensionEntry)
+          : item
+      );
       updateList(updated);
+      showToast(`Ramal ${trimmedRamal} atualizado com sucesso.`);
     } else {
       // Create new
       const newEntry: ExtensionEntry = {
-        id: `ramal-${formData.ramal}-${Date.now()}`,
-        ramal: formData.ramal || '',
-        setor: formData.setor || '',
+        id: `ramal-${trimmedRamal}-${Date.now()}`,
+        ramal: trimmedRamal,
+        setor: trimmedSetor,
         departamento: formData.departamento || 'DIVERSOS',
-        observacoes: formData.observacoes || '',
+        observacoes: (formData.observacoes || '').trim(),
         isFavorite: false
       };
       updateList([newEntry, ...entries]);
+      showToast(`Novo ramal ${trimmedRamal} adicionado com sucesso.`);
     }
 
+    setFormError(null);
     setShowAddModal(false);
-  };
-
-  // Reset to initial sample data
-  const handleResetDefaults = () => {
-    if (confirm('Deseja restaurar a lista telefônica com os ramais padrão do navio? Seus ramais adicionados e edições atuais serão mantidos e integrados.')) {
-      const existingRamais = new Set(entries.map(e => e.ramal));
-      const toAdd = INITIAL_PHONE_DIRECTORY.filter(i => !existingRamais.has(i.ramal));
-      const merged = [...entries, ...toAdd];
-      updateList(merged);
-    }
   };
 
   // Parse import preview when import text changes
   const handleTextChange = (text: string) => {
     setImportText(text);
+    setImportError(null);
+    setConfirmReplaceImport(false);
     const parsed = parseCSVToExtensions(text);
     setImportPreview(parsed);
   };
@@ -198,24 +224,29 @@ export const PhoneDirectoryPanel: React.FC<PhoneDirectoryPanelProps> = ({
   // Confirm CSV / Batch import
   const handleConfirmImport = () => {
     if (importPreview.length === 0) {
-      alert('Nenhum ramal válido foi encontrado no texto ou arquivo fornecido.');
+      setImportError('Nenhum ramal válido foi encontrado no texto ou arquivo fornecido.');
       return;
     }
 
     if (importMode === 'replace') {
-      if (confirm(`Atenção: A lista atual (${entries.length} ramais) será substituída por ${importPreview.length} novos ramais. Confirmar?`)) {
-        updateList(importPreview);
-        setShowImportModal(false);
-        setImportText('');
-        setImportPreview([]);
+      if (!confirmReplaceImport) {
+        setConfirmReplaceImport(true);
+        return;
       }
+      updateList(importPreview);
+      setShowImportModal(false);
+      setImportText('');
+      setImportPreview([]);
+      setConfirmReplaceImport(false);
+      showToast(`Lista substituída com ${importPreview.length} ramais.`);
     } else {
       // Append
       updateList([...entries, ...importPreview]);
       setShowImportModal(false);
       setImportText('');
       setImportPreview([]);
-      alert(`${importPreview.length} ramais foram adicionados à sua lista telefônica com sucesso!`);
+      setConfirmReplaceImport(false);
+      showToast(`${importPreview.length} ramais adicionados à lista telefônica.`);
     }
   };
 
@@ -288,11 +319,17 @@ export const PhoneDirectoryPanel: React.FC<PhoneDirectoryPanelProps> = ({
 
   return (
     <div className="max-w-7xl mx-auto space-y-6">
-      {/* Toast Notification */}
+      {/* Toast Notifications */}
       {copiedRamal && (
         <div className="fixed bottom-6 right-6 z-50 bg-blue-600 text-white font-black text-sm px-5 py-3 rounded-2xl shadow-2xl flex items-center gap-3 animate-in fade-in slide-in-from-bottom-5">
           <Check size={20} className="text-emerald-300" />
           <span>Ramal <strong className="underline decoration-blue-300">{copiedRamal}</strong> copiado para a área de transferência!</span>
+        </div>
+      )}
+      {toastMessage && !copiedRamal && (
+        <div className="fixed bottom-6 right-6 z-50 bg-emerald-600 text-white font-black text-sm px-5 py-3 rounded-2xl shadow-2xl flex items-center gap-3 animate-in fade-in slide-in-from-bottom-5">
+          <Check size={20} className="text-emerald-200" />
+          <span>{toastMessage}</span>
         </div>
       )}
 
@@ -306,7 +343,7 @@ export const PhoneDirectoryPanel: React.FC<PhoneDirectoryPanelProps> = ({
               <PhoneCall size={32} />
             </div>
             <div>
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-3">
                 <h2 className="font-black text-2xl sm:text-3xl text-white uppercase tracking-tight">
                   Lista Telefônica do Navio
                 </h2>
@@ -314,7 +351,40 @@ export const PhoneDirectoryPanel: React.FC<PhoneDirectoryPanelProps> = ({
                   {entries.length} Ramais
                 </span>
               </div>
+              <p className="text-xs text-slate-400 mt-1 font-medium">
+                Consulte, adicione, edite ou exclua ramais internos e de emergência do navio.
+              </p>
             </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              onClick={handleOpenAdd}
+              className="bg-blue-600 hover:bg-blue-500 text-white font-black text-xs uppercase tracking-wider px-4 py-3 rounded-2xl shadow-lg shadow-blue-900/30 flex items-center gap-2 transition-all active:scale-95"
+            >
+              <Plus size={16} />
+              <span>Novo Ramal</span>
+            </button>
+
+            <button
+              onClick={() => {
+                setImportError(null);
+                setConfirmReplaceImport(false);
+                setShowImportModal(true);
+              }}
+              className="bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-400 border border-emerald-500/30 font-black text-xs uppercase tracking-wider px-4 py-3 rounded-2xl flex items-center gap-2 transition-all"
+            >
+              <Upload size={16} />
+              <span>Importar CSV</span>
+            </button>
+
+            <button
+              onClick={handleExportCSV}
+              className="bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-black text-xs uppercase tracking-wider px-4 py-3 rounded-2xl flex items-center gap-2 transition-all"
+            >
+              <Download size={16} />
+              <span>Exportar CSV</span>
+            </button>
           </div>
         </div>
 
@@ -566,7 +636,7 @@ export const PhoneDirectoryPanel: React.FC<PhoneDirectoryPanelProps> = ({
                         <Edit3 size={15} />
                       </button>
                       <button
-                        onClick={() => handleDelete(entry.id, entry.setor)}
+                        onClick={() => handleDelete(entry.id, entry.setor, entry.ramal)}
                         className="p-2 text-slate-400 hover:text-red-400 hover:bg-slate-800 rounded-lg transition-colors"
                         title="Excluir ramal"
                       >
@@ -610,12 +680,14 @@ export const PhoneDirectoryPanel: React.FC<PhoneDirectoryPanelProps> = ({
                     <button
                       onClick={() => handleOpenEdit(entry)}
                       className="p-1.5 text-slate-500 hover:text-blue-400 transition-colors"
+                      title="Editar ramal"
                     >
                       <Edit3 size={16} />
                     </button>
                     <button
-                      onClick={() => handleDelete(entry.id, entry.setor)}
+                      onClick={() => handleDelete(entry.id, entry.setor, entry.ramal)}
                       className="p-1.5 text-slate-500 hover:text-red-400 transition-colors"
+                      title="Excluir ramal"
                     >
                       <Trash2 size={16} />
                     </button>
@@ -777,6 +849,12 @@ export const PhoneDirectoryPanel: React.FC<PhoneDirectoryPanelProps> = ({
                 />
               </div>
 
+              {formError && (
+                <div className="bg-red-500/10 border border-red-500/40 text-red-400 px-3 py-2 rounded-xl text-xs font-bold">
+                  {formError}
+                </div>
+              )}
+
               <div className="pt-4 flex items-center justify-end gap-3">
                 <button
                   type="button"
@@ -793,6 +871,44 @@ export const PhoneDirectoryPanel: React.FC<PhoneDirectoryPanelProps> = ({
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: Delete Confirmation */}
+      {deleteTarget && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-slate-900 border border-slate-800 rounded-3xl max-w-md w-full p-6 space-y-5 shadow-2xl relative animate-in fade-in zoom-in-95 duration-200">
+            <div className="flex items-center gap-3">
+              <div className="p-3 bg-red-600/20 text-red-400 rounded-2xl border border-red-500/30">
+                <Trash2 size={22} />
+              </div>
+              <div>
+                <h3 className="font-black text-lg text-white uppercase">Excluir Ramal</h3>
+                <p className="text-xs text-slate-400">Esta ação removerá o ramal da lista salva.</p>
+              </div>
+            </div>
+
+            <p className="text-sm text-slate-300">
+              Tem certeza que deseja excluir o ramal <strong className="font-mono text-amber-400">{deleteTarget.ramal}</strong> do setor <strong className="text-white">"{deleteTarget.setor}"</strong>?
+            </p>
+
+            <div className="flex items-center justify-end gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => setDeleteTarget(null)}
+                className="bg-slate-800 hover:bg-slate-700 text-slate-300 font-black px-4 py-2.5 rounded-xl uppercase text-xs"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={confirmDelete}
+                className="bg-red-600 hover:bg-red-500 text-white font-black px-5 py-2.5 rounded-xl uppercase text-xs shadow-lg"
+              >
+                Confirmar Exclusão
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -937,7 +1053,10 @@ export const PhoneDirectoryPanel: React.FC<PhoneDirectoryPanelProps> = ({
                     name="importMode"
                     value="append"
                     checked={importMode === 'append'}
-                    onChange={() => setImportMode('append')}
+                    onChange={() => {
+                      setImportMode('append');
+                      setConfirmReplaceImport(false);
+                    }}
                     className="accent-blue-500"
                   />
                   <div>
@@ -954,7 +1073,10 @@ export const PhoneDirectoryPanel: React.FC<PhoneDirectoryPanelProps> = ({
                     name="importMode"
                     value="replace"
                     checked={importMode === 'replace'}
-                    onChange={() => setImportMode('replace')}
+                    onChange={() => {
+                      setImportMode('replace');
+                      setConfirmReplaceImport(false);
+                    }}
                     className="accent-red-500"
                   />
                   <div>
@@ -965,11 +1087,27 @@ export const PhoneDirectoryPanel: React.FC<PhoneDirectoryPanelProps> = ({
               </div>
             </div>
 
+            {importError && (
+              <div className="bg-red-500/10 border border-red-500/40 text-red-400 px-3 py-2 rounded-xl text-xs font-bold">
+                {importError}
+              </div>
+            )}
+
+            {confirmReplaceImport && (
+              <div className="bg-red-500/10 border border-red-500/40 text-red-300 px-4 py-3 rounded-2xl text-xs font-bold">
+                Atenção: A lista atual ({entries.length} ramais) será substituída por {importPreview.length} novos ramais. Clique novamente no botão abaixo para confirmar.
+              </div>
+            )}
+
             {/* Action buttons */}
             <div className="pt-2 flex items-center justify-end gap-3">
               <button
                 type="button"
-                onClick={() => setShowImportModal(false)}
+                onClick={() => {
+                  setShowImportModal(false);
+                  setConfirmReplaceImport(false);
+                  setImportError(null);
+                }}
                 className="bg-slate-800 hover:bg-slate-700 text-slate-300 font-black px-5 py-3 rounded-xl uppercase text-xs"
               >
                 Cancelar
@@ -978,9 +1116,15 @@ export const PhoneDirectoryPanel: React.FC<PhoneDirectoryPanelProps> = ({
                 type="button"
                 onClick={handleConfirmImport}
                 disabled={importPreview.length === 0}
-                className="bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white font-black px-6 py-3 rounded-xl uppercase text-xs shadow-lg transition-all"
+                className={`${
+                  confirmReplaceImport
+                    ? 'bg-red-600 hover:bg-red-500'
+                    : 'bg-emerald-600 hover:bg-emerald-500'
+                } disabled:opacity-40 text-white font-black px-6 py-3 rounded-xl uppercase text-xs shadow-lg transition-all`}
               >
-                Confirmar Importação ({importPreview.length})
+                {confirmReplaceImport
+                  ? `Confirmar Substituição (${importPreview.length})`
+                  : `Confirmar Importação (${importPreview.length})`}
               </button>
             </div>
           </div>

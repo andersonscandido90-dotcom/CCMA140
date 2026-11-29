@@ -25,9 +25,10 @@ import {
   RotateCcw,
   Lock
 } from 'lucide-react';
-import { EquipmentStatus, DailyReport, FuelData, EquipmentData, StabilityData, PersonnelData, LogEntry, CorteSoldaEntry, ExtensionEntry, CustomEquipment, EquipmentCategory, CavExerciseEntry } from './types';
+import { EquipmentStatus, DailyReport, FuelData, EquipmentData, StabilityData, PersonnelData, LogEntry, CorteSoldaEntry, ExtensionEntry, CustomEquipment, EquipmentCategory, CavExerciseEntry, IsisEntry } from './types';
 import { CATEGORIES, SHIP_CONFIG, EQUIPMENT_LOCATIONS, getVaultCategories, getVaultLocations } from './constants';
 import { getInitialPhoneDirectory } from './phoneDirectoryData';
+import { getIsisData } from './isisData';
 import EquipmentSection from './components/EquipmentSection';
 import FuelPanel from './components/FuelPanel';
 import StabilityPanel from './components/StabilityPanel';
@@ -363,7 +364,45 @@ const App: React.FC = () => {
   const [aguadaData, setAguadaData] = useState<AguadaData>(initialReport.aguada || DEFAULT_AGUADA);
   const [restrictionReasons, setRestrictionReasons] = useState<Record<string, string>>(initialReport.restrictionReasons);
   const [eductorStatuses, setEductorStatuses] = useState<Record<string, boolean>>(initialReport.eductorStatuses);
-  const [isisOverrides, setIsisOverrides] = useState<Record<string, string>>(initialReport.isisOverrides);
+  const [isisOverrides, setIsisOverrides] = useState<Record<string, string>>(() => {
+    if (initialReport.isisOverrides && Object.keys(initialReport.isisOverrides).length > 0) {
+      return initialReport.isisOverrides;
+    }
+    try {
+      const saved = localStorage.getItem('master_isis_overrides');
+      if (saved) return JSON.parse(saved);
+    } catch (e) {
+      console.error('Erro ao ler master_isis_overrides', e);
+    }
+    return {};
+  });
+  const [customIsisEntries, setCustomIsisEntries] = useState<IsisEntry[]>(() => {
+    try {
+      const saved = localStorage.getItem('custom_isis_entries');
+      if (saved) return JSON.parse(saved);
+    } catch (e) {
+      console.error('Erro ao ler custom_isis_entries', e);
+    }
+    return initialReport.customIsisEntries || [];
+  });
+  const [editedIsisEntries, setEditedIsisEntries] = useState<Record<string, IsisEntry>>(() => {
+    try {
+      const saved = localStorage.getItem('edited_isis_entries');
+      if (saved) return JSON.parse(saved);
+    } catch (e) {
+      console.error('Erro ao ler edited_isis_entries', e);
+    }
+    return initialReport.editedIsisEntries || {};
+  });
+  const [removedIsisChannels, setRemovedIsisChannels] = useState<string[]>(() => {
+    try {
+      const saved = localStorage.getItem('removed_isis_channels');
+      if (saved) return JSON.parse(saved);
+    } catch (e) {
+      console.error('Erro ao ler removed_isis_channels', e);
+    }
+    return initialReport.removedIsisChannels || [];
+  });
   const [corteSoldaList, setCorteSoldaList] = useState<CorteSoldaEntry[]>(initialReport.corteSoldaList || []);
   const [cavExercises, setCavExercises] = useState<CavExerciseEntry[]>(initialReport.cavExercises || []);
   const [logs, setLogs] = useState<LogEntry[]>(initialReport.logs);
@@ -610,6 +649,9 @@ const App: React.FC = () => {
       restrictionReasons,
       eductorStatuses,
       isisOverrides,
+      customIsisEntries,
+      editedIsisEntries,
+      removedIsisChannels,
       corteSoldaList,
       cavExercises,
       phoneDirectory,
@@ -654,6 +696,18 @@ const App: React.FC = () => {
         setRestrictionReasons(resolvedReasons);
         setEductorStatuses(data.eductorStatuses || {});
         setIsisOverrides(data.isisOverrides || {});
+        if (data.customIsisEntries && Array.isArray(data.customIsisEntries)) {
+          setCustomIsisEntries(data.customIsisEntries);
+          localStorage.setItem('custom_isis_entries', JSON.stringify(data.customIsisEntries));
+        }
+        if (data.editedIsisEntries && typeof data.editedIsisEntries === 'object') {
+          setEditedIsisEntries(data.editedIsisEntries);
+          localStorage.setItem('edited_isis_entries', JSON.stringify(data.editedIsisEntries));
+        }
+        if (data.removedIsisChannels && Array.isArray(data.removedIsisChannels)) {
+          setRemovedIsisChannels(data.removedIsisChannels);
+          localStorage.setItem('removed_isis_channels', JSON.stringify(data.removedIsisChannels));
+        }
         setCorteSoldaList(data.corteSoldaList || []);
         setCavExercises(data.cavExercises || []);
         if (data.phoneDirectory) setPhoneDirectory(data.phoneDirectory);
@@ -761,6 +815,9 @@ const App: React.FC = () => {
         restrictionReasons: seedReasons,
         eductorStatuses: seedEductors,
         isisOverrides: seedIsis,
+        customIsisEntries,
+        editedIsisEntries,
+        removedIsisChannels,
         corteSoldaList: [],
         cavExercises: [],
         phoneDirectory: seedDirectory,
@@ -832,9 +889,21 @@ const App: React.FC = () => {
       setPhoneDirectory(updates.phoneDirectory);
       localStorage.setItem('ship_phone_directory', JSON.stringify(updates.phoneDirectory));
     }
-    if (updates.isisOverrides) {
+    if (updates.isisOverrides !== undefined) {
       setIsisOverrides(updates.isisOverrides);
       localStorage.setItem('master_isis_overrides', JSON.stringify(updates.isisOverrides));
+    }
+    if (updates.customIsisEntries !== undefined) {
+      setCustomIsisEntries(updates.customIsisEntries);
+      localStorage.setItem('custom_isis_entries', JSON.stringify(updates.customIsisEntries));
+    }
+    if (updates.editedIsisEntries !== undefined) {
+      setEditedIsisEntries(updates.editedIsisEntries);
+      localStorage.setItem('edited_isis_entries', JSON.stringify(updates.editedIsisEntries));
+    }
+    if (updates.removedIsisChannels !== undefined) {
+      setRemovedIsisChannels(updates.removedIsisChannels);
+      localStorage.setItem('removed_isis_channels', JSON.stringify(updates.removedIsisChannels));
     }
     if (updates.logs) setLogs(updates.logs);
     if (updates.serviceNotes !== undefined) {
@@ -852,6 +921,9 @@ const App: React.FC = () => {
       restrictionReasons: updates.restrictionReasons !== undefined ? updates.restrictionReasons : restrictionReasons,
       eductorStatuses: updates.eductorStatuses !== undefined ? updates.eductorStatuses : eductorStatuses,
       isisOverrides: updates.isisOverrides !== undefined ? updates.isisOverrides : isisOverrides,
+      customIsisEntries: updates.customIsisEntries !== undefined ? updates.customIsisEntries : customIsisEntries,
+      editedIsisEntries: updates.editedIsisEntries !== undefined ? updates.editedIsisEntries : editedIsisEntries,
+      removedIsisChannels: updates.removedIsisChannels !== undefined ? updates.removedIsisChannels : removedIsisChannels,
       corteSoldaList: updates.corteSoldaList !== undefined ? updates.corteSoldaList : corteSoldaList,
       cavExercises: updates.cavExercises !== undefined ? updates.cavExercises : cavExercises,
       phoneDirectory: updates.phoneDirectory !== undefined ? updates.phoneDirectory : phoneDirectory,
@@ -972,7 +1044,153 @@ const App: React.FC = () => {
 
   const handleIsisOverride = (channel: string, translation: string) => {
     const newOverrides = { ...isisOverrides, [channel]: translation };
-    saveData({ isisOverrides: newOverrides });
+    const nextCustom = customIsisEntries.some(e => e.channel === channel)
+      ? customIsisEntries.map(e => (e.channel === channel ? { ...e, translation } : e))
+      : undefined;
+
+    saveData({
+      isisOverrides: newOverrides,
+      ...(nextCustom ? { customIsisEntries: nextCustom } : {})
+    });
+  };
+
+  const handleAddIsisEntry = (entry: IsisEntry) => {
+    const nextCustom = [entry, ...customIsisEntries];
+    const nextRemoved = removedIsisChannels.filter(ch => ch !== entry.channel);
+    saveData({
+      customIsisEntries: nextCustom,
+      removedIsisChannels: nextRemoved
+    });
+  };
+
+  const handleEditIsisEntry = (originalChannel: string, isBase: boolean, updated: IsisEntry) => {
+    const nextOverrides = { ...isisOverrides };
+    if (originalChannel !== updated.channel) {
+      delete nextOverrides[originalChannel];
+    }
+    nextOverrides[updated.channel] = updated.translation;
+
+    if (isBase) {
+      const nextEdited = { ...editedIsisEntries, [originalChannel]: updated };
+      saveData({
+        editedIsisEntries: nextEdited,
+        isisOverrides: nextOverrides
+      });
+    } else {
+      const nextCustom = customIsisEntries.map(item =>
+        item.channel === originalChannel ? updated : item
+      );
+      saveData({
+        customIsisEntries: nextCustom,
+        isisOverrides: nextOverrides
+      });
+    }
+  };
+
+  const handleDeleteIsisEntry = (originalChannel: string, isBase: boolean) => {
+    const nextOverrides = { ...isisOverrides };
+    if (isBase) {
+      const editedEntry = editedIsisEntries[originalChannel];
+      if (editedEntry && editedEntry.channel !== originalChannel) {
+        delete nextOverrides[editedEntry.channel];
+      }
+      delete nextOverrides[originalChannel];
+
+      const nextEdited = { ...editedIsisEntries };
+      delete nextEdited[originalChannel];
+
+      const nextRemoved = removedIsisChannels.includes(originalChannel)
+        ? removedIsisChannels
+        : [...removedIsisChannels, originalChannel];
+
+      saveData({
+        removedIsisChannels: nextRemoved,
+        editedIsisEntries: nextEdited,
+        isisOverrides: nextOverrides
+      });
+    } else {
+      delete nextOverrides[originalChannel];
+      const nextCustom = customIsisEntries.filter(item => item.channel !== originalChannel);
+      saveData({
+        customIsisEntries: nextCustom,
+        isisOverrides: nextOverrides
+      });
+    }
+  };
+
+  const handleImportIsisEntries = (
+    imported: IsisEntry[],
+    mode: 'upsert' | 'update_only' | 'replace'
+  ): { updated: number; added: number; total: number } => {
+    const baseList = getIsisData();
+
+    if (mode === 'replace') {
+      const nextOverrides: Record<string, string> = {};
+      imported.forEach(item => {
+        nextOverrides[item.channel] = item.translation;
+      });
+      saveData({
+        customIsisEntries: imported,
+        editedIsisEntries: {},
+        removedIsisChannels: baseList.map(b => b.channel),
+        isisOverrides: nextOverrides
+      });
+      return { updated: 0, added: imported.length, total: imported.length };
+    }
+
+    const baseByUpper = new Map<string, string>();
+    baseList.forEach(b => {
+      baseByUpper.set(b.channel.trim().toUpperCase(), b.channel);
+    });
+
+    const editedCurrentToSource = new Map<string, string>();
+    (Object.entries(editedIsisEntries) as Array<[string, IsisEntry]>).forEach(([sourceKey, editedVal]) => {
+      editedCurrentToSource.set(editedVal.channel.trim().toUpperCase(), sourceKey);
+    });
+
+    let nextCustom = [...customIsisEntries];
+    const nextEdited = { ...editedIsisEntries };
+    const nextOverrides = { ...isisOverrides };
+    let nextRemoved = [...removedIsisChannels];
+
+    let updated = 0;
+    let added = 0;
+
+    imported.forEach(imp => {
+      const chUpper = imp.channel.trim().toUpperCase();
+      const customIdx = nextCustom.findIndex(c => c.channel.trim().toUpperCase() === chUpper);
+
+      if (customIdx !== -1) {
+        nextCustom[customIdx] = imp;
+        nextOverrides[imp.channel] = imp.translation;
+        updated++;
+        return;
+      }
+
+      const baseSourceKey = editedCurrentToSource.get(chUpper) || baseByUpper.get(chUpper);
+      if (baseSourceKey) {
+        nextRemoved = nextRemoved.filter(r => r !== baseSourceKey);
+        nextEdited[baseSourceKey] = imp;
+        nextOverrides[imp.channel] = imp.translation;
+        updated++;
+        return;
+      }
+
+      if (mode === 'upsert') {
+        nextCustom = [imp, ...nextCustom];
+        nextOverrides[imp.channel] = imp.translation;
+        added++;
+      }
+    });
+
+    saveData({
+      customIsisEntries: nextCustom,
+      editedIsisEntries: nextEdited,
+      removedIsisChannels: nextRemoved,
+      isisOverrides: nextOverrides
+    });
+
+    return { updated, added, total: updated + added };
   };
 
   const handleViewChange = (newView: any) => {
@@ -1006,6 +1224,9 @@ const App: React.FC = () => {
       restrictionReasons,
       eductorStatuses,
       isisOverrides,
+      customIsisEntries,
+      editedIsisEntries,
+      removedIsisChannels,
       corteSoldaList,
       cavExercises,
       phoneDirectory,
@@ -1056,6 +1277,18 @@ const App: React.FC = () => {
           setRestrictionReasons(dados.restrictionReasons || {});
           setEductorStatuses(dados.eductorStatuses || {});
           setIsisOverrides(dados.isisOverrides || {});
+          if (dados.customIsisEntries && Array.isArray(dados.customIsisEntries)) {
+            setCustomIsisEntries(dados.customIsisEntries);
+            localStorage.setItem('custom_isis_entries', JSON.stringify(dados.customIsisEntries));
+          }
+          if (dados.editedIsisEntries && typeof dados.editedIsisEntries === 'object') {
+            setEditedIsisEntries(dados.editedIsisEntries);
+            localStorage.setItem('edited_isis_entries', JSON.stringify(dados.editedIsisEntries));
+          }
+          if (dados.removedIsisChannels && Array.isArray(dados.removedIsisChannels)) {
+            setRemovedIsisChannels(dados.removedIsisChannels);
+            localStorage.setItem('removed_isis_channels', JSON.stringify(dados.removedIsisChannels));
+          }
           setCorteSoldaList(dados.corteSoldaList || []);
           setCavExercises(dados.cavExercises || []);
           if (dados.customEquipments && Array.isArray(dados.customEquipments)) {
@@ -1168,7 +1401,19 @@ const App: React.FC = () => {
           {TV_SLIDES[currentTvSlide]?.id === 'stability' && <StabilityPanel fuelData={fuelData} data={stabilityData} onChange={(k, v) => saveData({ stability: {...stabilityData, [k]: v}})} />}
           {TV_SLIDES[currentTvSlide]?.id === 'eductors' && <CAVPanel eductorStatuses={eductorStatuses} onStatusToggle={handleEductorToggle} />}
           {TV_SLIDES[currentTvSlide]?.id === 'cav' && <CorteSoldaPanel list={corteSoldaList} onChange={(list) => saveData({ corteSoldaList: list })} readOnly />}
-          {TV_SLIDES[currentTvSlide]?.id === 'isis' && <IsisPanel overrides={isisOverrides} onOverrideChange={handleIsisOverride} />}
+          {TV_SLIDES[currentTvSlide]?.id === 'isis' && (
+            <IsisPanel
+              overrides={isisOverrides}
+              customEntries={customIsisEntries}
+              editedEntries={editedIsisEntries}
+              removedChannels={removedIsisChannels}
+              onOverrideChange={handleIsisOverride}
+              onAddEntry={handleAddIsisEntry}
+              onEditEntry={handleEditIsisEntry}
+              onDeleteEntry={handleDeleteIsisEntry}
+              onImportEntries={handleImportIsisEntries}
+            />
+          )}
           {TV_SLIDES[currentTvSlide]?.id === 'personnel' && (
             <PersonnelView 
               data={personnelData} 
@@ -1467,7 +1712,19 @@ const App: React.FC = () => {
               onSyncPreviousDay={handleSyncRestrictionsFromPreviousDay}
             />
           )}
-          {view === 'isis' && <IsisPanel overrides={isisOverrides} onOverrideChange={handleIsisOverride} />}
+          {view === 'isis' && (
+            <IsisPanel
+              overrides={isisOverrides}
+              customEntries={customIsisEntries}
+              editedEntries={editedIsisEntries}
+              removedChannels={removedIsisChannels}
+              onOverrideChange={handleIsisOverride}
+              onAddEntry={handleAddIsisEntry}
+              onEditEntry={handleEditIsisEntry}
+              onDeleteEntry={handleDeleteIsisEntry}
+              onImportEntries={handleImportIsisEntries}
+            />
+          )}
           {view === 'personnel' && (
             <PersonnelView 
               data={personnelData} 
