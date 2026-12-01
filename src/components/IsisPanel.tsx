@@ -425,12 +425,12 @@ const IsisPanel: React.FC<Props> = ({
       ) : (
         <>
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
-            {displayedData.map((item) => {
+            {displayedData.map((item, idx) => {
               const currentTranslation = item.translation;
 
               return (
                 <div
-                  key={`${item._isBase ? 'base' : 'custom'}-${item._sourceKey}`}
+                  key={`${item._isBase ? 'base' : 'custom'}-${item._sourceKey}-${idx}`}
                   className="bg-slate-950/60 border border-slate-800 rounded-2xl p-6 hover:border-cyan-500/40 transition-all group"
                 >
                   <div className="flex justify-between items-start gap-2 mb-5">

@@ -451,6 +451,17 @@ const App: React.FC = () => {
   // Carrega catálogo inicial de ramais ao abrir o cofre criptografado
   useEffect(() => {
     if (isAuthenticated && isVaultUnlocked()) {
+      const PHONE_VAULT_VERSION = '2026-12-01-v2';
+      const currentVersion = localStorage.getItem('ship_phone_vault_version');
+      if (currentVersion !== PHONE_VAULT_VERSION) {
+        const freshDirectory = getInitialPhoneDirectory();
+        if (freshDirectory.length > 0) {
+          setPhoneDirectory(freshDirectory);
+          localStorage.setItem('ship_phone_directory', JSON.stringify(freshDirectory));
+          localStorage.setItem('ship_phone_vault_version', PHONE_VAULT_VERSION);
+        }
+        return;
+      }
       setPhoneDirectory(prev => {
         if (!prev || prev.length === 0) {
           return getInitialPhoneDirectory();
